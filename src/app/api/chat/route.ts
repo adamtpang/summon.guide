@@ -13,6 +13,14 @@ import {
   licenseError,
 } from "@/lib/membership";
 import { isLifeContextBrief, LIFE_CONTEXT_RULES } from "@/lib/lifeContext";
+import {
+  claimFreeAnswer,
+  FREE_ANSWER_RULE,
+  FREE_ANSWER_TOKENS,
+  FREE_COOKIE,
+  FREE_QUESTION_CHARS,
+  recordFreeAnswer,
+} from "@/lib/freeAnswer";
 import { streamOpenRouter } from "@/lib/openrouter";
 import { NextRequest } from "next/server";
 
@@ -21,12 +29,16 @@ export async function POST(req: NextRequest) {
   const mcpUserId = session?.user?.id
     ? null
     : await authenticateMcpToken(req.headers.get("authorization"));
-  const license = await consumeGuideSession(
-    session?.user?.id ?? mcpUserId ?? undefined,
-  );
-  if (!license.ok) return licenseError(license);
+  const userId = session?.user?.id ?? mcpUserId ?? undefined;
+  // A visitor with no account and no token may have one free answer. Everyone
+  // else goes through the membership check exactly as before.
+  const visitor = !userId && !req.headers.get("authorization");
+  if (!visitor) {
+    const license = await consumeGuideSession(userId);
+    if (!license.ok) return licenseError(license);
+  }
 
-  const { figure: figureSlug, messages, mode } = (await req.json()) as {
+  const { figure: figureSlug, messages: sentMessages, mode } = (await req.json()) as {
     figure?: string;
     messages?: ChatMessageInput[];
     mode?: string;
@@ -35,9 +47,25 @@ export async function POST(req: NextRequest) {
   if (!figure) {
     return Response.json({ error: "Figure not found" }, { status: 404 });
   }
-  if (!Array.isArray(messages) || !messages.length) {
+  if (!Array.isArray(sentMessages) || !sentMessages.length) {
     return Response.json({ error: "Messages required" }, { status: 400 });
   }
+
+  // The free answer takes one short question and nothing else from the request.
+  const question = sentMessages.at(-1);
+  const free =
+    visitor &&
+    sentMessages.length === 1 &&
+    question?.role === "user" &&
+    typeof question.content === "string" &&
+    question.content.trim() &&
+    question.content.length <= FREE_QUESTION_CHARS
+      ? await claimFreeAnswer(req.headers, req.cookies.get(FREE_COOKIE)?.value)
+      : null;
+  if (visitor && !free) return licenseError({ ok: false, code: "sign_in_required" });
+  const messages: ChatMessageInput[] = free
+    ? [{ role: "user", content: question!.content }]
+    : sentMessages;
 
   // Keep the persona and its documented corpus together in one system
   // message. OpenRouter tries the current free-quality queue first and then
@@ -61,10 +89,11 @@ export async function POST(req: NextRequest) {
     .filter(Boolean)
     .join("\n\n");
 
-  return streamOpenRouter({
-    system: `${systemText}\n\n${FOLLOWUP_RULE}`,
+  const answer = streamOpenRouter({
+    system: [systemText, free ? FREE_ANSWER_RULE : "", FOLLOWUP_RULE].filter(Boolean).join("\n\n"),
     messages,
-    maxTokens: AI_CONFIG.maxTokens,
-    logLabel: "chat",
+    maxTokens: free ? FREE_ANSWER_TOKENS : AI_CONFIG.maxTokens,
+    logLabel: free ? "chat/free" : "chat",
   });
+  return free ? recordFreeAnswer(answer, free, figure.slug) : answer;
 }

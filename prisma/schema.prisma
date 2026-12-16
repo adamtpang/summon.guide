@@ -172,3 +172,16 @@ model AnthropicOAuthToken {
   scopes                String?
   updatedAt             DateTime  @updatedAt
 }
+
+// Counters behind the one free answer before sign-in (src/lib/freeAnswer.ts).
+// Keys are "visitor:", "network:" or "day:" plus a keyed hash; no address or
+// question is stored. answerHash and voicedAt are only used on visitor rows.
+model FreeAnswerUsage {
+  key        String    @id
+  count      Int       @default(0)
+  answerHash String?
+  voicedAt   DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([createdAt])
+}

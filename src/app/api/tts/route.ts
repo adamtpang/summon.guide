@@ -1,5 +1,8 @@
 import { ElevenLabsClient } from "elevenlabs";
 import { NextRequest } from "next/server";
+import { auth } from "@/auth";
+import { claimFreeVoice, FREE_COOKIE, FREE_VOICE_CHARS, releaseFreeVoice } from "@/lib/freeAnswer";
+import { trimToSentence } from "@/lib/spokenText";
 import { getVoiceId } from "@/lib/voices";
 
 function getClient() {
@@ -9,7 +12,10 @@ function getClient() {
   return new ElevenLabsClient({ apiKey: process.env.ELEVENLABS_API_KEY });
 }
 
+// Voice costs money per character, so it is for signed-in people, plus the one
+// free answer a visitor just received.
 export async function POST(req: NextRequest) {
+  let freeVoice: string | null = null;
   try {
     const { text, figureSlug } = await req.json();
 
@@ -17,11 +23,19 @@ export async function POST(req: NextRequest) {
       return Response.json({ error: "Text is required" }, { status: 400 });
     }
 
+    const session = await auth();
+    if (!session?.user?.id) {
+      freeVoice = await claimFreeVoice(req.cookies.get(FREE_COOKIE)?.value, String(figureSlug ?? ""), text);
+      if (!freeVoice) {
+        return Response.json({ error: "Sign in to hear this." }, { status: 401, headers: { "Cache-Control": "private, no-store" } });
+      }
+    }
+
     const client = getClient();
     const voiceId = getVoiceId(figureSlug);
 
     // Limit text length to control costs
-    const trimmedText = text.slice(0, 2000);
+    const trimmedText = freeVoice ? trimToSentence(text, FREE_VOICE_CHARS) : text.slice(0, 2000);
 
     const audioStream = await client.textToSpeech.convert(voiceId, {
       text: trimmedText,
@@ -40,6 +54,7 @@ export async function POST(req: NextRequest) {
       chunks.push(chunk);
     }
     const audioBuffer = Buffer.concat(chunks);
+    if (!audioBuffer.length) throw new Error("EmptyAudio");
 
     return new Response(audioBuffer, {
       headers: {
@@ -48,6 +63,7 @@ export async function POST(req: NextRequest) {
       },
     });
   } catch (error) {
+    if (freeVoice) await releaseFreeVoice(freeVoice);
     console.error("TTS request failed", error instanceof Error ? error.name : "UnknownError");
     return Response.json({ error: "Voice is unavailable right now." }, { status: 503, headers: { "Cache-Control": "private, no-store" } });
   }
