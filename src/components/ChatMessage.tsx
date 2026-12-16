@@ -1,5 +1,7 @@
 "use client";
 
+import { parseCitations } from "@/lib/citations";
+
 interface ChatMessageProps {
   role: "user" | "assistant";
   content: string;
@@ -8,17 +10,6 @@ interface ChatMessageProps {
   figurePortrait?: string;
   isStreaming?: boolean;
   isSpeaking?: boolean;
-}
-
-function parseCitations(text: string): { body: string; citations: string[] } {
-  const citationRegex = /\[Source:\s*"([^"]+)"\s*by\s*([^\]]+)\]/g;
-  const citations: string[] = [];
-  let match;
-  while ((match = citationRegex.exec(text)) !== null) {
-    citations.push(`${match[1]} by ${match[2]}`);
-  }
-  const body = text.replace(citationRegex, "").trim();
-  return { body, citations };
 }
 
 export default function ChatMessage({

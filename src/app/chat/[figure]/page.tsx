@@ -1,4 +1,5 @@
 "use client";
+import { citationMarkers, parseCitations } from "@/lib/citations";
 import { completePrompts, getSuggestedQuestions } from "@/lib/guidePrompts";
 
 import { guideDisclosure } from "@/components/AiPersonaNotice";
@@ -25,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import GuidePortraitLines from "@/components/GuidePortraitLines";
 import type { ModelRouteMeta } from "@/lib/aiTypes";
 import { readChatStream } from "@/lib/readChatStream";
+import { fetchGuideVoice } from "@/lib/guideVoice";
 
 interface Message {
   role: "user" | "assistant";
@@ -35,17 +37,8 @@ interface Message {
 interface PendingChat {
   text: string;
   contextBrief: boolean;
-}
-
-function parseCitations(text: string): { body: string; citations: string[] } {
-  const citationRegex = /\[Source:\s*"([^"]+)"(?:\s*by\s*([^\]]+))?\]/g;
-  const citations: string[] = [];
-  let match;
-  while ((match = citationRegex.exec(text)) !== null) {
-    citations.push(match[2] ? `${match[1]} by ${match[2]}` : match[1]);
-  }
-  const body = text.replace(citationRegex, "").trim();
-  return { body, citations };
+  /** What was already said, so signing in continues the same conversation. */
+  history?: Message[];
 }
 
 function parseFollowups(text: string): { body: string; followups: string[] } {
@@ -210,6 +203,7 @@ export default function ChatPage({
       return {
         text: parsed.text,
         contextBrief: Boolean(parsed.contextBrief),
+        history: Array.isArray(parsed.history) ? parsed.history : [],
       };
     } catch {
       return null;
@@ -243,14 +237,17 @@ export default function ChatPage({
         }
       : null);
     if (!pending) return;
-    if (!session?.user) {
-      savePendingChat(pending);
+    // Mid-conversation the free answer is already used. Otherwise ask the
+    // server: it gives a first-time visitor one answer, or says to sign in.
+    if (!session?.user && pending.history?.length) {
+      setMessages(pending.history);
+      setPendingSignIn(pending);
       return;
     }
     setPendingSignIn(null);
     const timer = window.setTimeout(() => {
       preloadSent.current = true;
-      void sendQuickMessage(pending.text, pending.contextBrief);
+      void sendQuickMessage(pending.text, pending.contextBrief, pending.history);
     }, 300);
     return () => window.clearTimeout(timer);
   }, [hasStoredIntake, preloadedQuery, session, sessionStatus]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -275,15 +272,7 @@ export default function ChatPage({
       setAudioError(null);
       setPreparingAudio(true);
       setCanReplay(false);
-      const res = await fetch("/api/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, figureSlug }),
-        signal: controller.signal,
-      });
-      if (!res.ok) throw new Error("Voice is unavailable right now. You can still read the answer below.");
-
-      const blob = await res.blob();
+      const blob = await fetchGuideVoice(text, figureSlug, controller.signal);
       if (controller.signal.aborted) return;
       const url = URL.createObjectURL(blob);
 
@@ -308,7 +297,7 @@ export default function ChatPage({
       if (controller.signal.aborted) return;
       setPreparingAudio(false);
       setIsSpeaking(false);
-      setAudioError(error instanceof Error && error.message.startsWith("Voice is") ? error.message : "Select Listen again to play the answer.");
+      setAudioError(error instanceof Error && /^(Sign in|Voice is)/.test(error.message) ? error.message : "Select Listen again to play the answer.");
       setCanReplay(true);
     }
   }, [figureSlug, lastAudioUrl]);
@@ -378,9 +367,10 @@ export default function ChatPage({
           savePendingChat({
             text: lastUserMessage.content,
             contextBrief: Boolean(lastUserMessage.contextBrief),
+            history: newMessages.slice(0, -1),
           });
         }
-        setMessages(newMessages);
+        setMessages(newMessages.slice(0, -1));
         preloadSent.current = false;
         return;
       }
@@ -405,17 +395,9 @@ export default function ChatPage({
         citations: newCitations,
         followups: newFollowups,
       } = cleanResponse(accumulated);
-      const citationText = newCitations
-        .map((citation) => {
-          const byIndex = citation.lastIndexOf(" by ");
-          if (byIndex === -1) return "";
-          return `[Source: "${citation.slice(0, byIndex)}" by ${citation.slice(byIndex + 4)}]`;
-        })
-        .filter(Boolean)
-        .join("\n");
       const assistantMessage = {
         role: "assistant" as const,
-        content: [displayText, citationText].filter(Boolean).join("\n\n"),
+        content: [displayText, citationMarkers(newCitations)].filter(Boolean).join("\n\n"),
       };
       const finalMessages = [...newMessages, assistantMessage];
       setMessages(finalMessages);
@@ -428,14 +410,13 @@ export default function ChatPage({
         posthog?.capture("guide_conversation_started", { guide: figureSlug, surface: "guide" });
       }
 
-      // Decrement credit
-      decrementCredits();
+      if (session?.user) decrementCredits();
 
       if (ttsText && !ttsText.startsWith("I cannot respond")) {
         autoPlayTTS(ttsText);
       }
 
-      maybeExtractQuote(finalMessages);
+      if (session?.user) maybeExtractQuote(finalMessages);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Something went wrong. Try again.";
       setMessages([...newMessages, { role: "assistant", content: message }]);
@@ -449,8 +430,8 @@ export default function ChatPage({
     const trimmed = input.trim();
     if (!trimmed || loading) return;
 
-    if (!session?.user) {
-      savePendingChat({ text: trimmed, contextBrief: false });
+    if (!session?.user && messages.length) {
+      savePendingChat({ text: trimmed, contextBrief: false, history: messages });
       return;
     }
 
@@ -467,10 +448,10 @@ export default function ChatPage({
     handleStream(newMessages);
   };
 
-  const sendQuickMessage = (text: string, contextBrief = false) => {
+  const sendQuickMessage = (text: string, contextBrief = false, history: Message[] = messages) => {
     if (loading) return;
-    if (!session?.user) {
-      savePendingChat({ text, contextBrief });
+    if (!session?.user && history.length) {
+      savePendingChat({ text, contextBrief, history });
       setShowReason(false);
       return;
     }
@@ -482,7 +463,7 @@ export default function ChatPage({
     }
 
     const userMessage: Message = { role: "user", content: text, contextBrief };
-    const newMessages = [...messages, userMessage];
+    const newMessages = [...history, userMessage];
     setMessages(newMessages);
     setInput("");
     handleStream(newMessages);
@@ -570,14 +551,15 @@ export default function ChatPage({
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.9 }}
               onClick={stopSpeaking}
-              className="flex items-center gap-2 bg-raised/75 backdrop-blur-sm border border-warm-200 rounded-full px-4 py-2.5 hover:bg-raised transition-colors min-h-[44px]"
+              aria-label="Stop speaking"
+              className="mr-12 flex items-center gap-2 sm:mr-0 bg-raised/75 backdrop-blur-sm border border-warm-200 rounded-full px-4 py-2.5 hover:bg-raised transition-colors min-h-[44px]"
             >
               <div className="flex items-end gap-[2px] h-3">
                 {[0, 1, 2, 3, 4].map((i) => (
                   <div key={i} className="w-[2px] rounded-full waveform-bar" style={{ height: "100%", animationDelay: `${i * 0.15}s`, backgroundColor: figure.color }} />
                 ))}
               </div>
-              <span className="text-xs text-ink-950">Speaking</span>
+              <span className="hidden text-xs text-ink-950 sm:inline">Speaking</span>
             </motion.button>
           ) : canReplay ? (
             <motion.button
@@ -586,12 +568,13 @@ export default function ChatPage({
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.9 }}
               onClick={replayAudio}
-              className="flex items-center gap-2 bg-raised/75 backdrop-blur-sm border border-warm-200 rounded-full px-4 py-2.5 hover:bg-raised transition-colors min-h-[44px]"
+              aria-label="Listen again"
+              className="mr-12 flex items-center gap-2 sm:mr-0 bg-raised/75 backdrop-blur-sm border border-warm-200 rounded-full px-4 py-2.5 hover:bg-raised transition-colors min-h-[44px]"
             >
               <svg className="w-4 h-4 text-ink-950" viewBox="0 0 24 24" fill="currentColor">
                 <path d="M8 5v14l11-7z" />
               </svg>
-              <span className="text-xs text-ink-950">Listen again</span>
+              <span className="hidden text-xs text-ink-950 sm:inline">Listen again</span>
             </motion.button>
           ) : null}
         </AnimatePresence>
@@ -654,7 +637,7 @@ export default function ChatPage({
                         className="max-w-[82%] rounded-2xl rounded-br-md px-4 py-3.5"
                         style={{ backgroundColor: "#222" }}
                       >
-                        <p className="text-sm text-moon leading-relaxed whitespace-pre-wrap break-words">{msg.content}</p>
+                        <p className="text-sm text-night leading-relaxed whitespace-pre-wrap break-words">{msg.content}</p>
                       </div>
                     </div>
                   );
@@ -804,12 +787,12 @@ export default function ChatPage({
                 Free testing access
               </p>
               <h2 id="summon-sign-in-title" className="font-serif text-2xl font-medium tracking-tight text-ink-950">
-                Your guide is ready.
+                {hasMessages ? "Keep the conversation going." : "Your guide is ready."}
               </h2>
               <p className="mt-3 text-sm leading-relaxed text-warm-500">
-                Continue with Google to return to {figure.name} and start with
-                the context you already shared. No payment is required while
-                we test Summon.
+                {hasMessages
+                  ? `That was your free answer. Continue with Google to keep talking with ${figure.name}, right where you left off. No payment is required while we test Summon.`
+                  : `Continue with Google to return to ${figure.name} and start with the context you already shared. No payment is required while we test Summon.`}
               </p>
               <Button
                 onClick={continueWithGoogle}

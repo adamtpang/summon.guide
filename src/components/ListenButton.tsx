@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { LoaderCircle, Square, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { fetchGuideVoice } from "@/lib/guideVoice";
 
 /** Explicit, per-answer playback. Never captures the microphone. */
 export default function ListenButton({ text, guide }: { text: string; guide: string }) {
@@ -38,13 +39,7 @@ export default function ListenButton({ text, guide }: { text: string; guide: str
     request.current = controller;
     setState("loading"); setError("");
     try {
-      const clean = text.replace(/\[Source:[^\]]*\]|\[FOLLOWUP:[^\]]*\]/g, "").replace(/[*#]/g, "").trim();
-      const response = await fetch("/api/tts", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: clean, figureSlug: guide }), signal: controller.signal,
-      });
-      if (!response.ok) throw new Error("Voice is unavailable right now.");
-      const blob = await response.blob();
+      const blob = await fetchGuideVoice(text, guide, controller.signal);
       if (controller.signal.aborted) return;
       url.current = URL.createObjectURL(blob);
       const player = new Audio(url.current);
@@ -55,8 +50,9 @@ export default function ListenButton({ text, guide }: { text: string; guide: str
       };
       await player.play();
       if (!controller.signal.aborted) setState("playing");
-    } catch {
-      if (!controller.signal.aborted) { stop(); setError("Voice is unavailable right now."); }
+    } catch (cause) {
+      const message = cause instanceof Error && /^(Sign in|Voice is)/.test(cause.message) ? cause.message : "Voice is unavailable right now.";
+      if (!controller.signal.aborted) { stop(); setError(message); }
     }
   }
 
@@ -64,6 +60,6 @@ export default function ListenButton({ text, guide }: { text: string; guide: str
     <Button type="button" variant="ghost" size="icon" onClick={() => void play()} className="size-11 rounded-full text-current opacity-60 hover:opacity-100" aria-label={state === "idle" ? "Listen to answer" : "Stop audio"} title={state === "idle" ? "Listen" : "Stop"}>
       {state === "loading" ? <LoaderCircle size={16} className="animate-spin" /> : state === "playing" ? <Square size={16} /> : <Volume2 size={16} />}
     </Button>
-    {error && <span role="alert" className="text-xs opacity-70">{error}</span>}
+    {error ? <span role="alert" className="text-xs">{error}</span> : <span className="text-xs text-mist">Powered by ElevenLabs</span>}
   </div>;
 }
