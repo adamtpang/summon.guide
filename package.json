@@ -57,7 +57,8 @@
     "styles:generate": "node scripts/gen-guide-styles.mjs",
     "styles:check": "node scripts/gen-guide-styles.mjs --check",
     "passages:franklin": "python -I scripts/build_passages_franklin.py",
-    "test:free-answer": "node --test --no-warnings --experimental-transform-types --import ./scripts/node-server-shim.mjs --import ./scripts/guide-audit-loader.mjs scripts/test-free-answer.mjs"
+    "test:free-answer": "node --test --no-warnings --experimental-transform-types --import ./scripts/node-server-shim.mjs --import ./scripts/guide-audit-loader.mjs scripts/test-free-answer.mjs",
+    "test:citations": "node --test --no-warnings --experimental-transform-types scripts/test-citations.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.80.0",

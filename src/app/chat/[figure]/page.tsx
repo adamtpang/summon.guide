@@ -1,4 +1,5 @@
 "use client";
+import { citationMarkers, parseCitations } from "@/lib/citations";
 import { completePrompts, getSuggestedQuestions } from "@/lib/guidePrompts";
 
 import { guideDisclosure } from "@/components/AiPersonaNotice";
@@ -38,17 +39,6 @@ interface PendingChat {
   contextBrief: boolean;
   /** What was already said, so signing in continues the same conversation. */
   history?: Message[];
-}
-
-function parseCitations(text: string): { body: string; citations: string[] } {
-  const citationRegex = /\[Source:\s*"([^"]+)"(?:\s*by\s*([^\]]+))?\]/g;
-  const citations: string[] = [];
-  let match;
-  while ((match = citationRegex.exec(text)) !== null) {
-    citations.push(match[2] ? `${match[1]} by ${match[2]}` : match[1]);
-  }
-  const body = text.replace(citationRegex, "").trim();
-  return { body, citations };
 }
 
 function parseFollowups(text: string): { body: string; followups: string[] } {
@@ -405,17 +395,9 @@ export default function ChatPage({
         citations: newCitations,
         followups: newFollowups,
       } = cleanResponse(accumulated);
-      const citationText = newCitations
-        .map((citation) => {
-          const byIndex = citation.lastIndexOf(" by ");
-          if (byIndex === -1) return "";
-          return `[Source: "${citation.slice(0, byIndex)}" by ${citation.slice(byIndex + 4)}]`;
-        })
-        .filter(Boolean)
-        .join("\n");
       const assistantMessage = {
         role: "assistant" as const,
-        content: [displayText, citationText].filter(Boolean).join("\n\n"),
+        content: [displayText, citationMarkers(newCitations)].filter(Boolean).join("\n\n"),
       };
       const finalMessages = [...newMessages, assistantMessage];
       setMessages(finalMessages);
