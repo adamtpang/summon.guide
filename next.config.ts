@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { readdirSync, readFileSync } from "node:fs";
 import guideUrls from "./data/guide-urls.json";
 
 // Old long slugs map to short canonical slugs.
@@ -38,11 +39,42 @@ const SECURITY_HEADERS = [
   { key: "X-Content-Type-Options", value: "nosniff" },
 ];
 
+// pod.summon.guide (the Summoned podcast) is served by this same app. Its pages
+// live under src/app/(pod)/pod, and the rules below route only that host there,
+// so nothing on summon.guide changes. pod.localhost is for local previews
+// (browsers resolve it to 127.0.0.1); no one else can send that host to Vercel.
+const POD_HOSTS = ["pod.summon.guide", "pod.localhost"];
+// Single-segment paths the podcast host leaves alone (framework files and icons).
+const POD_PASS = "_|api/|icon|apple-icon|opengraph-image|twitter-image|manifest";
+
+// The podcast embeds YouTube (privacy-enhanced) and plays MP3s from wherever the
+// episodes are hosted, so only its responses widen frame-src and media-src.
+const podAudioOrigins = [
+  ...new Set(
+    readdirSync("content/podcast/episodes")
+      .filter((file) => file.endsWith(".json"))
+      .map((file) => JSON.parse(readFileSync(`content/podcast/episodes/${file}`, "utf8")).audio?.url as string | null)
+      .filter((url): url is string => Boolean(url) && /^https:/.test(url!))
+      .map((url) => new URL(url).origin),
+  ),
+];
+const POD_CONTENT_SECURITY_POLICY = CONTENT_SECURITY_POLICY
+  .replace("media-src 'self' blob: data:", ["media-src 'self' blob: data:", ...podAudioOrigins].join(" "))
+  .replace("frame-src 'self'", "frame-src 'self' https://www.youtube-nocookie.com");
+
 const nextConfig: NextConfig = {
   async headers() {
     // Dev mode needs eval for React refresh, so the policy ships with builds only.
     if (process.env.NODE_ENV !== "production") return [];
-    return [{ source: "/:path*", headers: SECURITY_HEADERS }];
+    return [
+      { source: "/:path*", headers: SECURITY_HEADERS },
+      // Later rules win for the same header, so this replaces the CSP on the podcast host only.
+      ...POD_HOSTS.map((value) => ({
+        source: "/:path*",
+        has: [{ type: "host" as const, value }],
+        headers: [{ key: "Content-Security-Policy", value: POD_CONTENT_SECURITY_POLICY }],
+      })),
+    ];
   },
   // Agent builds and durable session artifacts belong to Eve, not Next routes.
   outputFileTracingExcludes: { "/*": ["./eve-guides/**/*", "./scripts/sage-rag/**/*"] },
@@ -61,10 +93,45 @@ const nextConfig: NextConfig = {
     ],
   },
   async rewrites() {
-    return guideUrls.filter(r => r.slug !== r.publicSlug).flatMap(r => [
-      { source: `/${r.publicSlug}`, destination: `/${r.slug}` },
-      { source: `/${r.publicSlug}/about`, destination: `/${r.slug}/about` },
-    ]);
+    const onPod = (value: string) => [{ type: "host" as const, value }];
+    return {
+      // beforeFiles rules run in order and keep going after a match, which is
+      // why every pattern below skips paths that already start with /pod.
+      beforeFiles: [
+        ...POD_HOSTS.flatMap((host) => [
+          // The internal /pod paths are not public URLs on the podcast host either.
+          { source: "/pod/:path*", has: onPod(host), destination: "/pod/not-found" },
+          { source: "/pod", has: onPod(host), destination: "/pod/not-found" },
+          // An episode, or the episode index: pod.summon.guide/<slug>.
+          { source: `/:slug((?!(?:pod|${POD_PASS})(?:$|-))[a-z0-9][a-z0-9-]*)`, has: onPod(host), destination: "/pod/:slug" },
+          { source: "/", has: onPod(host), destination: "/pod" },
+          { source: "/feed.xml", has: onPod(host), destination: "/pod/feed.xml" },
+          { source: "/sitemap.xml", has: onPod(host), destination: "/pod/sitemap.xml" },
+          { source: "/robots.txt", has: onPod(host), destination: "/pod/robots.txt" },
+          { source: "/cover.jpg", has: onPod(host), destination: "/pod/cover.jpg" },
+          { source: "/chapters/:file", has: onPod(host), destination: "/pod/chapters/:file" },
+          { source: "/og/:slug", has: onPod(host), destination: "/pod/og/:slug" },
+          // Any other page path is not part of the podcast: show its 404 rather than a summon.guide page.
+          { source: `/:path((?!pod(?:/|$)|${POD_PASS})[^.]+)`, has: onPod(host), destination: "/pod/not-found" },
+        ]),
+        // The podcast's internal paths stay hidden on summon.guide, where /pod already 404s today.
+        {
+          source: "/pod/:path*",
+          missing: POD_HOSTS.map((value) => ({ type: "host" as const, value })),
+          destination: "/__pod",
+        },
+        {
+          source: "/pod",
+          missing: POD_HOSTS.map((value) => ({ type: "host" as const, value })),
+          destination: "/__pod",
+        },
+      ],
+      afterFiles: guideUrls.filter(r => r.slug !== r.publicSlug).flatMap(r => [
+        { source: `/${r.publicSlug}`, destination: `/${r.slug}` },
+        { source: `/${r.publicSlug}/about`, destination: `/${r.slug}/about` },
+      ]),
+      fallback: [],
+    };
   },
   async redirects() {
     return [

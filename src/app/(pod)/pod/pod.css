@@ -1,0 +1,40 @@
+/* pod.summon.guide only. Player controls in the marble palette. */
+.pod-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  color: var(--color-moon);
+  border-radius: 9999px;
+  transition: color 150ms ease;
+}
+.pod-icon-btn:hover { color: var(--color-gold-500); }
+.pod-icon-btn:focus-visible,
+.pod-range:focus-visible { outline: 2px solid var(--color-gold-500); outline-offset: 2px; }
+
+.pod-range {
+  appearance: none;
+  height: 2.75rem;
+  background: transparent;
+  cursor: pointer;
+}
+.pod-range::-webkit-slider-runnable-track {
+  height: 3px;
+  background: linear-gradient(to right, var(--color-gold-500) var(--progress, 0%), var(--color-edge) var(--progress, 0%));
+}
+.pod-range::-moz-range-track { height: 3px; background: var(--color-edge); }
+.pod-range::-moz-range-progress { height: 3px; background: var(--color-gold-500); }
+.pod-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5.5px;
+  border-radius: 9999px;
+  background: var(--color-moon);
+}
+.pod-range::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 9999px; background: var(--color-moon); }
+
+.pod-quote {
+  border-left: 3px solid var(--color-gold-500);
+  padding-left: 1.25rem;
+}

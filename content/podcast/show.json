@@ -1,0 +1,15 @@
+{
+  "title": "Summoned",
+  "subtitle": "A summon.guide podcast",
+  "description": "Long conversations with history's greatest minds. Adam Pang talks with one great per episode through summon.guide, then you can keep the conversation going yourself.",
+  "author": "Adam Pang",
+  "owner": { "name": "Adam Pang", "email": null },
+  "language": "en-us",
+  "category": { "primary": "Education", "secondary": "Self-Improvement" },
+  "explicit": false,
+  "type": "episodic",
+  "cover": "/cover.jpg",
+  "coverIsPlaceholder": true,
+  "targetEpisodes": 100,
+  "disclosure": "Every guest is an AI guide built from that person's own writings and recorded life, not the real person, and not endorsed by anyone connected to them."
+}

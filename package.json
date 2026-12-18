@@ -16,7 +16,7 @@
     "agents:generate": "node --experimental-strip-types scripts/gen-eve-guides.mjs",
     "agents:check": "node --experimental-strip-types scripts/gen-eve-guides.mjs --check",
     "dev": "next dev",
-    "build": "npm run guides:check-images && prisma generate && next build",
+    "build": "npm run guides:check-images && npm run podcast:check && prisma generate && next build",
     "start": "next start",
     "lint": "eslint",
     "book:extract": "node scripts/pdf-to-md.mjs",
@@ -58,7 +58,9 @@
     "styles:check": "node scripts/gen-guide-styles.mjs --check",
     "passages:franklin": "python -I scripts/build_passages_franklin.py",
     "test:free-answer": "node --test --no-warnings --experimental-transform-types --import ./scripts/node-server-shim.mjs --import ./scripts/guide-audit-loader.mjs scripts/test-free-answer.mjs",
-    "test:citations": "node --test --no-warnings --experimental-transform-types scripts/test-citations.mjs"
+    "test:citations": "node --test --no-warnings --experimental-transform-types scripts/test-citations.mjs",
+    "podcast:check": "node --no-warnings --experimental-transform-types --import ./scripts/node-server-shim.mjs --import ./scripts/guide-audit-loader.mjs scripts/check-podcast.mjs",
+    "podcast:cover": "node scripts/gen-podcast-cover.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.80.0",

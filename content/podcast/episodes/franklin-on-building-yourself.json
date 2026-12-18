@@ -1,0 +1,28 @@
+{
+  "guid": "summoned-0001",
+  "episodeNumber": 1,
+  "slug": "franklin-on-building-yourself",
+  "guideSlug": "franklin",
+  "title": "Benjamin Franklin on building yourself",
+  "titleIsWorking": true,
+  "summary": "Placeholder. This episode has not been recorded. The summary, chapters, excerpts and transcript appear here once Adam records the conversation with Franklin.",
+  "notes": [
+    "Placeholder show notes. Two to four short paragraphs about the conversation go here after recording.",
+    "Nothing on this page is from a real episode yet."
+  ],
+  "status": "draft",
+  "publishedAt": null,
+  "durationSeconds": null,
+  "audio": { "url": null, "bytes": null, "type": "audio/mpeg" },
+  "youtubeId": null,
+  "chapters": [
+    { "start": 0, "title": "Opening (placeholder)", "ask": null },
+    { "start": 600, "title": "Chapter two (placeholder)", "ask": "How did you build the habit of reviewing your day?" },
+    { "start": 1800, "title": "Chapter three (placeholder)", "ask": null }
+  ],
+  "excerpts": [],
+  "sources": [
+    { "title": "The Autobiography of Benjamin Franklin", "url": "https://www.gutenberg.org/ebooks/20203", "note": "Primary source behind the Franklin guide. Final reading list is set after recording." }
+  ],
+  "transcript": "content/podcast/transcripts/franklin-on-building-yourself.md"
+}
