@@ -1,0 +1,45 @@
+[
+  {
+    "slot": 1,
+    "guideSlug": "socrates",
+    "name": "Socrates",
+    "shortName": "Socrates",
+    "era": "Ancient",
+    "disciplines": [
+      "Philosophy"
+    ],
+    "portrait": null,
+    "ogPortrait": null,
+    "status": "planned",
+    "note": "Not a summon.guide guide yet. He wrote nothing; his guide would be built from Plato and Xenophon."
+  },
+  {
+    "slot": 2,
+    "guideSlug": "franklin",
+    "name": "Benjamin Franklin",
+    "shortName": "Franklin",
+    "era": "Early modern",
+    "disciplines": [
+      "Business",
+      "Leadership"
+    ],
+    "portrait": "/portraits/benjamin-franklin.jpg",
+    "ogPortrait": "public/og/benjamin-franklin.jpg",
+    "status": "planned",
+    "note": null
+  },
+  {
+    "slot": 3,
+    "guideSlug": "lee-kuan-yew",
+    "name": "Lee Kuan Yew",
+    "shortName": "Lee Kuan Yew",
+    "era": "Contemporary",
+    "disciplines": [
+      "Leadership"
+    ],
+    "portrait": "/portraits/lee-kuan-yew.jpg",
+    "ogPortrait": null,
+    "status": "planned",
+    "note": null
+  }
+]
